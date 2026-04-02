@@ -1,0 +1,285 @@
+options {
+    LOOKAHEAD = 1;
+}
+
+PARSER_BEGIN(CCParser)
+import java.util.HashMap;
+
+class CCParser {
+    // Symbol table to store variables - supports both numbers and strings
+    private static HashMap<String, Object> symbolTable = new HashMap<String, Object>();
+
+    public static void main(String[] args) throws ParseException, TokenMgrError {
+        System.out.println("JavaCC Parser");
+        CCParser parser = new CCParser(System.in);
+        parser.Start();
+    }
+}
+PARSER_END(CCParser)
+
+/* ===== SKIP TOKENS ===== */
+SKIP: { " " }
+SKIP: { "\n" | "\r" | "\r\n" }
+SKIP: { <COMMENT: "#" (~["\n","\r"])* ("\n"|"\r"|"\r\n")> }
+
+/* ===== KEYWORDS ===== */
+TOKEN: { <LET: "let"> }
+TOKEN: { <PRINT: "print"> }
+TOKEN: { <UPPER: "upper"> }
+TOKEN: { <LOWER: "lower"> }
+TOKEN: { <LEN: "len"> }
+TOKEN: { <CONCAT: "concat"> }
+TOKEN: { <REVERSE: "reverse"> }
+
+/* ===== OPERATORS ===== */
+TOKEN: { <PLUS: "+"> }
+TOKEN: { <MINUS: "-"> }
+TOKEN: { <MULTIPLY: "*"> }
+TOKEN: { <DIVIDE: "/"> }
+TOKEN: { <ASSIGN: "="> }
+TOKEN: { <INCR: "++"> }
+TOKEN: { <DECR: "--"> }
+
+/* ===== PUNCTUATION ===== */
+TOKEN: { <SEMICOLON: ";"> }
+
+/* ===== LITERALS ===== */
+TOKEN: { <STRING: "\"" (~["\""])* "\""> }
+
+/* ===== IDENTIFIERS & NUMBERS ===== */
+TOKEN: { <IDENTIFIER: ["a"-"z","A"-"Z"](["a"-"z","A"-"Z","0"-"9"])*> }
+TOKEN: { <NUM: (["0"-"9"])+ ("." (["0"-"9"])+)?> }
+
+void Start() :
+{}
+{
+    (Statement())*
+    <EOF>
+}
+
+void Statement() :
+{
+    Token t;
+    Token op;
+    Object value;
+    Object value2;
+}
+{
+    // Assignment: let x = 5 + 3; or let x = "hello"; or let x = concat a b;
+    <LET> t=<IDENTIFIER> <ASSIGN> value=Expression() <SEMICOLON>
+    {
+        symbolTable.put(t.image, value);
+        System.out.println("Assigned " + t.image + " = " + value);
+    }
+    |
+    // Print: print x; or print "hello";
+    <PRINT> value=Expression() <SEMICOLON>
+    {
+        System.out.println(value);
+    }
+    |
+    // Len: len x; or len "hello";
+    <LEN> value=StringExpression() <SEMICOLON>
+    {
+        if (value instanceof String) {
+            System.out.println(((String) value).length());
+        } else {
+            throw new ParseException("len requires a string argument");
+        }
+    }
+    |
+    // Concat: concat x "hello"; or concat "a" "b";
+    <CONCAT> value=StringExpression() value2=StringExpression() <SEMICOLON>
+    {
+        String str1 = (value instanceof String) ? (String) value : String.valueOf(value);
+        String str2 = (value2 instanceof String) ? (String) value2 : String.valueOf(value2);
+        System.out.println(str1 + str2);
+    }
+    |
+    // Reverse: reverse x; or reverse "hello";
+    <REVERSE> value=StringExpression() <SEMICOLON>
+    {
+        if (value instanceof String) {
+            System.out.println(new StringBuilder((String) value).reverse().toString());
+        } else {
+            throw new ParseException("reverse requires a string argument");
+        }
+    }
+    |
+    // Upper: upper x; or upper "hello";
+    <UPPER> value=StringExpression() <SEMICOLON>
+    {
+        if (value instanceof String) {
+            System.out.println(((String) value).toUpperCase());
+        } else {
+            throw new ParseException("upper requires a string argument");
+        }
+    }
+    |
+    // Lower: lower x; or lower "HELLO";
+    <LOWER> value=StringExpression() <SEMICOLON>
+    {
+        if (value instanceof String) {
+            System.out.println(((String) value).toLowerCase());
+        } else {
+            throw new ParseException("lower requires a string argument");
+        }
+    }
+    |
+    // Increment/Decrement: x++; or x--;
+    t=<IDENTIFIER> (op=<INCR> | op=<DECR>) <SEMICOLON>
+    {
+        if (!symbolTable.containsKey(t.image)) {
+            throw new ParseException("Variable '" + t.image + "' not defined");
+        }
+
+        Object varValue = symbolTable.get(t.image);
+        if (!(varValue instanceof Double)) {
+            throw new ParseException("Cannot increment/decrement non-numeric variable '" + t.image + "'");
+        }
+
+        double numValue = (Double) varValue;
+        if (op.kind == INCR) {
+            numValue = numValue + 1;
+            System.out.println(t.image + "++ = " + numValue);
+        } else {
+            numValue = numValue - 1;
+            System.out.println(t.image + "-- = " + numValue);
+        }
+
+        symbolTable.put(t.image, numValue);
+    }
+}
+
+Object Expression() throws NumberFormatException :
+{
+    Object value;
+    Object value2;
+    Token t;
+}
+{
+    // String literal
+    t=<STRING>
+    {
+        String str = t.image.substring(1, t.image.length() - 1);
+        return str;
+    }
+    |
+    // Len function: len x or len "hello"
+    <LEN> value=StringExpression()
+    {
+        if (value instanceof String) {
+            return (double) ((String) value).length();
+        } else {
+            throw new ParseException("len requires a string argument");
+        }
+    }
+    |
+    // Concat function: concat x y or concat "a" "b"
+    <CONCAT> value=StringExpression() value2=StringExpression()
+    {
+        String str1 = (value instanceof String) ? (String) value : String.valueOf(value);
+        String str2 = (value2 instanceof String) ? (String) value2 : String.valueOf(value2);
+        return str1 + str2;
+    }
+    |
+    // Reverse function: reverse x or reverse "hello"
+    <REVERSE> value=StringExpression()
+    {
+        if (value instanceof String) {
+            return new StringBuilder((String) value).reverse().toString();
+        } else {
+            throw new ParseException("reverse requires a string argument");
+        }
+    }
+    |
+    // Upper function: upper x or upper "hello"
+    <UPPER> value=StringExpression()
+    {
+        if (value instanceof String) {
+            return ((String) value).toUpperCase();
+        } else {
+            throw new ParseException("upper requires a string argument");
+        }
+    }
+    |
+    // Lower function: lower x or lower "HELLO"
+    <LOWER> value=StringExpression()
+    {
+        if (value instanceof String) {
+            return ((String) value).toLowerCase();
+        } else {
+            throw new ParseException("lower requires a string argument");
+        }
+    }
+    |
+    // Numeric expression
+    value = NumericExpression()
+    {
+        return value;
+    }
+}
+
+Object StringExpression() :
+{
+    Token t;
+}
+{
+    // String literal
+    t=<STRING>
+    {
+        return t.image.substring(1, t.image.length() - 1);
+    }
+    |
+    // Variable reference
+    t=<IDENTIFIER>
+    {
+        if (symbolTable.containsKey(t.image)) {
+            return symbolTable.get(t.image);
+        } else {
+            throw new ParseException("Variable '" + t.image + "' not defined");
+        }
+    }
+}
+
+double NumericExpression() throws NumberFormatException :
+{
+    double i;
+    double value;
+}
+{
+    value = Primary()
+    (
+        <PLUS> i = Primary() { value += i; }
+        |
+        <MINUS> i = Primary() { value -= i; }
+        |
+        <MULTIPLY> i = Primary() { value *= i; }
+        |
+        <DIVIDE> i = Primary() { value /= i; }
+    )*
+    { return value; }
+}
+
+double Primary() throws NumberFormatException :
+{
+    Token t;
+}
+{
+    t=<NUM>
+    { return Double.parseDouble(t.image); }
+    |
+    t=<IDENTIFIER>
+    {
+        if (symbolTable.containsKey(t.image)) {
+            Object value = symbolTable.get(t.image);
+            if (value instanceof Double) {
+                return (Double) value;
+            } else {
+                throw new ParseException("Variable '" + t.image + "' is not a number");
+            }
+        } else {
+            throw new ParseException("Variable '" + t.image + "' not defined");
+        }
+    }
+}
